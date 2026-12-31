@@ -45,8 +45,8 @@ function dot(y){return poly([[402+(510-y)*0.07,y],[430+(510-y)*0.07,y],[430+(510
 var dots=[dot(270),dot(395)],off=0.07;
 function show(s,n){var i;for(i=0;i<7;i++)s[i].setAttribute('fill-opacity',n<0?off:MAP[n].charAt(i)==='1'?1:off)}
 function two(a,b,n,blank){show(a,blank&&n<10?-1:Math.floor(n/10));show(b,n%10)}
-/* ここから天気。30分ごとに読む。空もようと雨の確率＝気象庁（由布市をふくむ大分県中部）、今の気温＝気象庁の湯布院観測所、最高と最低＝Open-Meteo（湯布院町） */
-var URL_W='https://www.jma.go.jp/bosai/forecast/data/forecast/440000.json',AREA='440010',CITY='83216',URL_M='https://api.open-meteo.com/v1/forecast?latitude=33.246&longitude=131.391&daily=temperature_2m_max,temperature_2m_min&timezone=Asia%2FTokyo&forecast_days=3',STN='83201';
+/* ここから天気。30分ごとに読む。空もようと雨の確率＝気象庁（由布市をふくむ大分県中部）、今の気温＝気象庁の湯布院観測所、最高と最低＝Open-Meteo（湯布院町）を1時間おきに取ってきた temp.json */
+var URL_W='https://www.jma.go.jp/bosai/forecast/data/forecast/440000.json',AREA='440010',URL_M='temp.json',STN='83201';
 var wd=text(20,622,34),wc=text(20,576,34),wn=text(975,108,46),wt=text(312,622,64),wp=text(975,622,60),wl=text(20,712,36),ic=document.createElementNS(NS,'g'),W=null,M=null,N=null,ink='#000';
 wp.setAttribute('text-anchor','end');wn.setAttribute('text-anchor','end');g.appendChild(ic);
 function put(e,v){e.firstChild.nodeValue=v}
@@ -64,19 +64,16 @@ function read(j,now){var late=now.getHours()>=17,day=ymd(late?new Date(now.getFu
  a=pick(ts[0],AREA);for(i=0;i<ts[0].timeDefines.length;i++)if(ts[0].timeDefines[i].slice(0,10)===day)o.t=a.weathers[i].replace(/[\s\u3000]+/g,' ');
  if(!o.t)return null;
  a=pick(ts[1],AREA);for(i=0;i<ts[1].timeDefines.length;i++){d=ts[1].timeDefines[i];if(d.slice(0,10)===day&&a.pops[i]!==''&&(late||+d.slice(11,13)+6>now.getHours()))o.p=Math.max(+o.p,+a.pops[i])}
- a=pick(ts[2],CITY);if(a)for(i=0;i<ts[2].timeDefines.length;i++){d=ts[2].timeDefines[i];if(d.slice(0,10)===day){if(d.slice(11,13)==='09')o.hi=a.temps[i];else o.lo=a.temps[i]}}
- /* 当日ぶんは最低気温のところにも最高気温が入ってくるので、出さない */
- if(!late&&j[0].reportDatetime.slice(0,10)===day)o.lo='';
- /* 湯布院の数字があればそちらを使い、なければ大分市と書いて出す */
- o.c='大分市 ';if(M&&M.daily)for(i=0;i<M.daily.time.length;i++)if(M.daily.time[i]===day&&typeof M.daily.temperature_2m_max[i]==='number'){o.hi=Math.round(M.daily.temperature_2m_max[i]);o.lo=Math.round(M.daily.temperature_2m_min[i]);o.c=''}
+ /* 湯布院の予報があるときだけ出す */
+ if(M&&M.daily)for(i=0;i<M.daily.time.length;i++)if(M.daily.time[i]===day&&typeof M.daily.temperature_2m_max[i]==='number'){o.hi=Math.round(M.daily.temperature_2m_max[i]);o.lo=Math.round(M.daily.temperature_2m_min[i])}
  /* 実際の気温が予報の最高や最低をこえていたら、そちらに合わせる */
- if(!late&&!o.c&&N&&now.getTime()-N.at<5400000){o.hi=Math.max(o.hi,Math.round(N.v));o.lo=Math.min(o.lo,Math.round(N.v))}
+ if(!late&&o.hi!==''&&N&&now.getTime()-N.at<5400000){o.hi=Math.max(o.hi,Math.round(N.v));o.lo=Math.min(o.lo,Math.round(N.v))}
  o.r=+j[0].reportDatetime.slice(11,13);return o}
 function kinds(t){var m=t.replace(/雨か雪|雪か雨/g,'雨雪').replace(/雷を伴/g,'').match(/晴|くもり|雨|雪/g)||[],r=[],i,c;for(i=0;i<m.length&&r.length<2;i++){c=m[i].charAt(0);if(r.indexOf(c)<0)r.push(c)}return r}
 function weather(){put(wn,N&&nowT().getTime()-N.at<5400000?'今 '+N.v.toFixed(1)+'度':'');while(ic.firstChild)ic.removeChild(ic.firstChild);var o=null,k;try{if(W)o=read(W,nowT())}catch(e){}
  if(!o){put(wd,'');put(wc,'');put(wt,'');put(wp,'');put(wl,'天気を読みこめていません');wl.removeAttribute('textLength');return}
  k=kinds(o.t);if(k[0])icon(k[0],130,528,1.1);if(k[1])icon(k[1],232,576,0.6);
- put(wc,'由布市');put(wd,o.day);put(wt,(o.hi!==''?o.c+'最高'+o.hi+'度':'')+(o.lo!==''?' 最低'+o.lo+'度':''));wt.setAttribute('font-size',o.c&&o.lo!==''?36:o.lo!==''||o.c?50:64);
+ put(wc,'由布市');put(wd,o.day);put(wt,(o.hi!==''?'最高'+o.hi+'度':'')+(o.lo!==''?' 最低'+o.lo+'度':''));wt.setAttribute('font-size',50);
  put(wp,o.p!==''?'雨 '+o.p+'%':'');put(wl,o.t+'（気象庁 '+o.r+'時発表）');
  wl.setAttribute('font-size',Math.min(36,Math.floor(960/wl.firstChild.nodeValue.length)))}
 function get(u,f){var x=new XMLHttpRequest();x.open('GET',u,true);x.timeout=20000;x.onload=function(){if(x.status===200)try{f(JSON.parse(x.responseText),x.responseText);weather()}catch(e){}};x.send()}
@@ -88,7 +85,7 @@ function temp(){var x=new XMLHttpRequest(),q='?t='+Math.floor(nowT().getTime()/6
   var k,m='';for(k in j)if(k>m&&j[k].temp&&typeof j[k].temp[0]==='number')m=k;
   if(m)N={v:j[m].temp[0],at:new Date(+m.slice(0,4),+m.slice(4,6)-1,+m.slice(6,8),+m.slice(8,10),+m.slice(10,12)).getTime()}})};x.send()}
 function load(){get(URL_W+'?t='+Math.floor(nowT().getTime()/600000),function(j,t){if(!j[0].timeSeries)return;W=j;save('clock-w',t)});
- get(URL_M,function(j,t){if(j.daily){M=j;save('clock-m',t)}});temp()}
+ get(URL_M+'?t='+Math.floor(nowT().getTime()/600000),function(j,t){if(j.daily){M=j;save('clock-m',t)}});temp()}
 /* 本体の時計がずれていても正しい時刻を出す。このページを配っているサーバーの時刻と比べて、ずれを足す */
 function sync(){var x=new XMLHttpRequest(),a=new Date().getTime();x.open('HEAD',location.href.split(/[?#]/)[0]+'?d='+a,true);x.timeout=15000;
  x.onload=function(){var b=new Date().getTime(),d=Date.parse(x.getResponseHeader('Date')||'');if(x.status===200&&d&&b-a<5000){var o=d+500+(b-a)/2-b;off0=Math.abs(o)>2000?o:0;draw();weather()}};x.send()}
