@@ -1,0 +1,34 @@
+# 湯布院町の最高・最低気温の予報を1時間おきに取ってきて temp.json に入れる。
+# 古いiPadは予報のサイトに直接つながらないので、時計はこのファイルを読む。
+# 止めたいときは、GitHubの「Actions」でこの作業を選んで「Disable workflow」を押す。
+name: 湯布院の予報
+on:
+  schedule:
+    - cron: '23 * * * *'
+  workflow_dispatch:
+permissions:
+  contents: write
+  pages: write
+concurrency: yohou
+jobs:
+  toru:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - name: 予報を取ってくる
+        run: |
+          curl -fsS --retry 3 --max-time 30 -o /tmp/f.json 'https://api.open-meteo.com/v1/forecast?latitude=33.246&longitude=131.391&daily=temperature_2m_max,temperature_2m_min&timezone=Asia%2FTokyo&forecast_days=4'
+          jq -ce '{daily: .daily} | select((.daily.temperature_2m_max | length) == 4 and all(.daily.temperature_2m_max[], .daily.temperature_2m_min[]; type == "number"))' /tmp/f.json > /tmp/temp.json
+          mv /tmp/temp.json temp.json
+      - name: 変わっていたら入れて、ページを作り直す
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          git add temp.json
+          if git diff --cached --quiet; then echo '変わりなし'; exit 0; fi
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git commit -qm '湯布院の予報を更新'
+          git push
+          gh api -X POST "repos/${{ github.repository }}/pages/builds"
