@@ -20,6 +20,9 @@ svg{display:block;width:100%;height:100%}
 <div id="bar"><button id="col">色を変える</button><button id="hr">12時間にする</button><button id="nt">夜は暗くする：入</button></div>
 <script>
 (function(){
+var off0=0,seen=0;
+/* いつも日本時間にする */
+function nowT(){var d=new Date(new Date().getTime()+off0);return new Date(d.getTime()+(d.getTimezoneOffset()+540)*60000)}
 var NS='http://www.w3.org/2000/svg',svg=document.getElementById('s'),face=document.getElementById('face'),bar=document.getElementById('bar');
 /* 地の色、数字の色、消えている部分の濃さ */
 var T=[['#b9c2ab','#1d211a',0.07],['#0c0303','#ff3b2f',0.09],['#020a04','#3dff6e',0.08],['#020b0d','#4fe3e8',0.08],['#050505','#f4f1e8',0.06],['#f6f4ee','#16325c',0.05]];
@@ -70,7 +73,7 @@ function read(j,now){var late=now.getHours()>=17,day=ymd(late?new Date(now.getFu
  if(!late&&!o.c&&N&&now.getTime()-N.at<5400000){o.hi=Math.max(o.hi,Math.round(N.v));o.lo=Math.min(o.lo,Math.round(N.v))}
  o.r=+j[0].reportDatetime.slice(11,13);return o}
 function kinds(t){var m=t.replace(/雨か雪|雪か雨/g,'雨雪').replace(/雷を伴/g,'').match(/晴|くもり|雨|雪/g)||[],r=[],i,c;for(i=0;i<m.length&&r.length<2;i++){c=m[i].charAt(0);if(r.indexOf(c)<0)r.push(c)}return r}
-function weather(){put(wn,N&&new Date().getTime()-N.at<5400000?'今 '+N.v.toFixed(1)+'度':'');while(ic.firstChild)ic.removeChild(ic.firstChild);var o=null,k;try{if(W)o=read(W,new Date())}catch(e){}
+function weather(){put(wn,N&&nowT().getTime()-N.at<5400000?'今 '+N.v.toFixed(1)+'度':'');while(ic.firstChild)ic.removeChild(ic.firstChild);var o=null,k;try{if(W)o=read(W,nowT())}catch(e){}
  if(!o){put(wd,'');put(wc,'');put(wt,'');put(wp,'');put(wl,'天気を読みこめていません');wl.removeAttribute('textLength');return}
  k=kinds(o.t);if(k[0])icon(k[0],130,528,1.1);if(k[1])icon(k[1],232,576,0.6);
  put(wc,'由布市');put(wd,o.day);put(wt,(o.hi!==''?o.c+'最高'+o.hi+'度':'')+(o.lo!==''?' 最低'+o.lo+'度':''));wt.setAttribute('font-size',o.c&&o.lo!==''?36:o.lo!==''||o.c?50:64);
@@ -78,12 +81,17 @@ function weather(){put(wn,N&&new Date().getTime()-N.at<5400000?'今 '+N.v.toFixe
  wl.setAttribute('font-size',Math.min(36,Math.floor(960/wl.firstChild.nodeValue.length)))}
 function get(u,f){var x=new XMLHttpRequest();x.open('GET',u,true);x.timeout=20000;x.onload=function(){if(x.status===200)try{f(JSON.parse(x.responseText),x.responseText);weather()}catch(e){}};x.send()}
 function save(k,v){try{localStorage.setItem(k,v)}catch(e){}}
-function load(){var now=new Date(),b=new Date(now.getTime()-900000),st=b.getHours()-b.getHours()%3;
- get(URL_W+'?t='+Math.floor(now.getTime()/600000),function(j,t){read(j,now);W=j;save('clock-w',t)});
- get(URL_M,function(j,t){if(j.daily){M=j;save('clock-m',t)}});
- get('https://www.jma.go.jp/bosai/amedas/data/point/'+STN+'/'+b.getFullYear()+pad(b.getMonth()+1)+pad(b.getDate())+'_'+pad(st)+'.json?t='+Math.floor(now.getTime()/600000),function(j){
+/* いちばん新しい観測の時刻を気象庁に聞いてから、その時間のぶんを読む */
+function temp(){var x=new XMLHttpRequest(),q='?t='+Math.floor(nowT().getTime()/60000);x.open('GET','https://www.jma.go.jp/bosai/amedas/data/latest_time.txt'+q,true);x.timeout=20000;
+ x.onload=function(){var v=x.responseText,h=+v.slice(11,13);if(x.status!==200||!(h>=0))return;
+ get('https://www.jma.go.jp/bosai/amedas/data/point/'+STN+'/'+v.slice(0,10).replace(/-/g,'')+'_'+pad(h-h%3)+'.json'+q,function(j){
   var k,m='';for(k in j)if(k>m&&j[k].temp&&typeof j[k].temp[0]==='number')m=k;
-  if(m)N={v:j[m].temp[0],at:new Date(+m.slice(0,4),+m.slice(4,6)-1,+m.slice(6,8),+m.slice(8,10),+m.slice(10,12)).getTime()}})}
+  if(m)N={v:j[m].temp[0],at:new Date(+m.slice(0,4),+m.slice(4,6)-1,+m.slice(6,8),+m.slice(8,10),+m.slice(10,12)).getTime()}})};x.send()}
+function load(){get(URL_W+'?t='+Math.floor(nowT().getTime()/600000),function(j,t){if(!j[0].timeSeries)return;W=j;save('clock-w',t)});
+ get(URL_M,function(j,t){if(j.daily){M=j;save('clock-m',t)}});temp()}
+/* 本体の時計がずれていても正しい時刻を出す。このページを配っているサーバーの時刻と比べて、ずれを足す */
+function sync(){var x=new XMLHttpRequest(),a=new Date().getTime();x.open('HEAD',location.href.split(/[?#]/)[0]+'?d='+a,true);x.timeout=15000;
+ x.onload=function(){var b=new Date().getTime(),d=Date.parse(x.getResponseHeader('Date')||'');if(x.status===200&&d&&b-a<5000){var o=d+500+(b-a)/2-b;off0=Math.abs(o)>2000?o:0;draw();weather()}};x.send()}
 try{M=JSON.parse(localStorage.getItem('clock-m')||'null')}catch(e){}
 try{W=JSON.parse(localStorage.getItem('clock-w')||'null')}catch(e){}
 var night=null,last='',lastMin=-1;
@@ -91,18 +99,18 @@ function paint(){var t=T[set.c],i;
  if(night){t=['#000000',t[0].charAt(1)>'5'?'#c9402f':t[1],0.05]}
  off=t[2];document.body.style.background=t[0];document.documentElement.style.background=t[0];for(i=0;i<all.length;i++)all[i].setAttribute('fill',t[1]);for(i=0;i<texts.length;i++)texts[i].setAttribute('fill',t[1]);face.style.opacity=night?0.45:1;ink=t[1];weather();
  document.getElementById('hr').firstChild.nodeValue=set.h===24?'12時間にする':'24時間にする';document.getElementById('nt').firstChild.nodeValue='夜は暗くする：'+(set.n?'入':'切')}
-function draw(){var n=new Date(),H=n.getHours(),k=!!set.n&&(H>=22||H<6);if(k!==night){night=k;paint()}
+function draw(){var n=nowT(),H=n.getHours(),k=!!set.n&&(H>=22||H<6);if(k!==night){night=k;paint()}
  two(h[0],h[1],set.h===12?(H%12||12):H,true);two(h[2],h[3],n.getMinutes());two(sec[0],sec[1],n.getSeconds());
  two(d[0],d[1],n.getMonth()+1,true);two(d[2],d[3],n.getDate(),true);wk.firstChild.nodeValue='日月火水木金土'.charAt(n.getDay())+'曜日';ap.firstChild.nodeValue=set.h===12?(H<12?'午前':'午後'):'';
  for(var i=0;i<2;i++)dots[i].setAttribute('fill-opacity',n.getSeconds()%2?off:1);
- if(n.getMinutes()!==lastMin){lastMin=n.getMinutes();weather();if(lastMin%30===17)load()}
+ if(n.getMinutes()!==lastMin){lastMin=n.getMinutes();weather();if(lastMin%30===17)load();else if(lastMin%10===2)temp();if(lastMin===30)sync()}
  /* 焼きつき防止に、1分ごとに少しだけ位置をずらす */
  var m=n.getMinutes();g.setAttribute('transform','translate('+((m%5)*2-4)+','+((Math.floor(m/5)%5)*2-4)+')')}
-function tick(){draw();setTimeout(tick,1005-new Date().getMilliseconds())}
+function tick(){var c=new Date().getTime();if(seen&&Math.abs(c-seen)>60000){off0=0;sync();load()}seen=c;draw();setTimeout(tick,1005-nowT().getMilliseconds())}
 var hid;function wake(){bar.className='';clearTimeout(hid);hid=setTimeout(function(){bar.className='hide'},8000)}
 document.body.addEventListener('click',wake,false);
 function on(id,f){document.getElementById(id).addEventListener('click',function(){f();keep();night=null;draw()},false)}
 on('col',function(){set.c=(set.c+1)%T.length});on('hr',function(){set.h=set.h===24?12:24});on('nt',function(){set.n=set.n?0:1});
-tick();wake();load();
+tick();wake();sync();load();
 })();
 </script></body></html>
