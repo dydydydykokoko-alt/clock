@@ -58,7 +58,7 @@ function ymd(n){return n.getFullYear()+'-'+pad(n.getMonth()+1)+'-'+pad(n.getDate
 function pick(ts,code){for(var i=0;i<ts.areas.length;i++)if(ts.areas[i].area.code===code)return ts.areas[i];return null}
 /* 夕方5時からは、あすの天気にする */
 function read(j,now){var late=now.getHours()>=17,day=ymd(late?new Date(now.getFullYear(),now.getMonth(),now.getDate()+1):now),ts=j[0].timeSeries,o={day:late?'あす':'きょう',t:'',hi:'',lo:'',p:''},i,a,d;
- a=pick(ts[0],AREA);for(i=0;i<ts[0].timeDefines.length;i++)if(ts[0].timeDefines[i].slice(0,10)===day)o.t=a.weathers[i].replace(/[\s\u3000]+/g,'');
+ a=pick(ts[0],AREA);for(i=0;i<ts[0].timeDefines.length;i++)if(ts[0].timeDefines[i].slice(0,10)===day)o.t=a.weathers[i].replace(/[\s\u3000]+/g,' ');
  if(!o.t)return null;
  a=pick(ts[1],AREA);for(i=0;i<ts[1].timeDefines.length;i++){d=ts[1].timeDefines[i];if(d.slice(0,10)===day&&a.pops[i]!==''&&(late||+d.slice(11,13)+6>now.getHours()))o.p=Math.max(+o.p,+a.pops[i])}
  a=pick(ts[2],CITY);if(a)for(i=0;i<ts[2].timeDefines.length;i++){d=ts[2].timeDefines[i];if(d.slice(0,10)===day){if(d.slice(11,13)==='09')o.hi=a.temps[i];else o.lo=a.temps[i]}}
@@ -66,6 +66,8 @@ function read(j,now){var late=now.getHours()>=17,day=ymd(late?new Date(now.getFu
  if(!late&&j[0].reportDatetime.slice(0,10)===day)o.lo='';
  /* 湯布院の数字があればそちらを使い、なければ大分市と書いて出す */
  o.c='大分市 ';if(M&&M.daily)for(i=0;i<M.daily.time.length;i++)if(M.daily.time[i]===day&&typeof M.daily.temperature_2m_max[i]==='number'){o.hi=Math.round(M.daily.temperature_2m_max[i]);o.lo=Math.round(M.daily.temperature_2m_min[i]);o.c=''}
+ /* 実際の気温が予報の最高や最低をこえていたら、そちらに合わせる */
+ if(!late&&!o.c&&N&&now.getTime()-N.at<5400000){o.hi=Math.max(o.hi,Math.round(N.v));o.lo=Math.min(o.lo,Math.round(N.v))}
  o.r=+j[0].reportDatetime.slice(11,13);return o}
 function kinds(t){var m=t.replace(/雨か雪|雪か雨/g,'雨雪').replace(/雷を伴/g,'').match(/晴|くもり|雨|雪/g)||[],r=[],i,c;for(i=0;i<m.length&&r.length<2;i++){c=m[i].charAt(0);if(r.indexOf(c)<0)r.push(c)}return r}
 function weather(){put(wn,N&&new Date().getTime()-N.at<5400000?'今 '+N.v.toFixed(1)+'度':'');while(ic.firstChild)ic.removeChild(ic.firstChild);var o=null,k;try{if(W)o=read(W,new Date())}catch(e){}
